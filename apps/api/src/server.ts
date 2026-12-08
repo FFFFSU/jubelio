@@ -1,7 +1,9 @@
-import Fastify from 'fastify';
+import { buildApp } from './app';
+import { createDb } from './db';
 
-// Placeholder until Phase 2 adds buildApp() with routes and the error handler.
-const app = Fastify({ logger: true });
-const port = Number(process.env.API_PORT ?? 4000);
+const url = process.env.DATABASE_URL;
+if (!url)
+  throw new Error('DATABASE_URL is not set. Start the API with `pnpm dev` from the repo root.');
 
-await app.listen({ port, host: '0.0.0.0' });
+const app = buildApp(createDb(url));
+await app.listen({ port: Number(process.env.API_PORT ?? 4000), host: '0.0.0.0' });
