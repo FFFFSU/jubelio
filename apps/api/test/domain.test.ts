@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasAtMostTwoDecimals } from '../src/domain/amount';
+import { calculateAmount, hasAtMostTwoDecimals } from '../src/domain/amount';
 import { pageMeta, pageOffset } from '../src/domain/pagination';
 
 describe('pageMeta', () => {
@@ -28,5 +28,28 @@ describe('hasAtMostTwoDecimals', () => {
   });
   it.each([1.999, 0.001, 19.995])('rejects %s', (v) => {
     expect(hasAtMostTwoDecimals(v)).toBe(false);
+  });
+});
+
+describe('calculateAmount', () => {
+  it('multiplies price by a positive qty', () => {
+    expect(calculateAmount(10, 3)).toBe(30);
+  });
+  it('is negative for stock out', () => {
+    expect(calculateAmount(10, -2)).toBe(-20);
+  });
+  it('has no floating point error on decimals', () => {
+    expect(0.1 * 3).not.toBe(0.3); // the bug this guards against
+    expect(calculateAmount(19.99, 3)).toBe(59.97);
+    expect(calculateAmount(0.1, 3)).toBe(0.3);
+    expect(calculateAmount(19.99, -3)).toBe(-59.97);
+  });
+  it('rounds the price to whole cents (half up)', () => {
+    expect(calculateAmount(2.675, 1)).toBe(2.68);
+    expect(calculateAmount(1.005, 2)).toBe(2.02);
+    expect(calculateAmount(1.004, 1)).toBe(1);
+  });
+  it('stays exact at the largest storable price', () => {
+    expect(calculateAmount(9999999999.99, 1)).toBe(9999999999.99);
   });
 });

@@ -2,6 +2,7 @@ import cors from '@fastify/cors';
 import Fastify from 'fastify';
 import type { Db } from './db';
 import { errorHandler, notFoundHandler } from './errors';
+import { adjustmentRoutes } from './routes/adjustments';
 import { productRoutes } from './routes/products';
 
 export function buildApp(db: Db, { logger = true }: { logger?: boolean } = {}) {
@@ -18,6 +19,7 @@ export function buildApp(db: Db, { logger = true }: { logger?: boolean } = {}) {
   app.register(
     async (api) => {
       productRoutes(api, db);
+      adjustmentRoutes(api, db);
     },
     { prefix: '/api' },
   );
