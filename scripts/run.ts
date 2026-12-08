@@ -1,7 +1,9 @@
 // Entry for `pnpm dev | test | db:migrate | db:reset`.
 import { spawnSync, spawn } from 'node:child_process';
-import { copyFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { delimiter, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import pgPromise from 'pg-promise';
 import { migrate, closeMigrator } from './migrate';
 
@@ -93,6 +95,76 @@ function runPnpm(args: string[]): void {
   child.on('exit', (code) => process.exit(code ?? 1));
 }
 
+const DEV_APPS = [
+  { name: 'api', dir: 'apps/api', color: 36, port: () => Number(process.env.API_PORT ?? 4000) },
+  { name: 'web', dir: 'apps/web', color: 35, port: () => 3000 },
+];
+
+function isPortFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createServer()
+      .once('error', () => resolve(false))
+      .once('listening', () => server.close(() => resolve(true)));
+    server.listen(port);
+  });
+}
+
+// Runs each app's own `dev` script in OUR process group. `pnpm -r --parallel` gives every script
+// its own group, so Ctrl-C only reached the servers if pnpm forwarded it, and orphans kept the ports.
+async function runDev(): Promise<void> {
+  for (const app of DEV_APPS) {
+    const port = app.port();
+    if (!(await isPortFree(port))) {
+      fail(
+        `Port ${port} (${app.name}) is already in use. Is another \`pnpm dev\` still running?\n` +
+          `  Find it with: lsof -nP -iTCP:${port} -sTCP:LISTEN`,
+      );
+    }
+  }
+
+  const children = DEV_APPS.map((app) => {
+    const cwd = join(ROOT, app.dir);
+    const script: string = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).scripts.dev;
+    const bins = [join(cwd, 'node_modules/.bin'), join(ROOT, 'node_modules/.bin')];
+    const child = spawn(script, {
+      cwd,
+      shell: true,
+      // No stdin: a server that outlives us can never be suspended for reading the terminal.
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, FORCE_COLOR: '1', PATH: [...bins, process.env.PATH].join(delimiter) },
+    });
+    const prefix = `\x1b[${app.color}m[${app.name}]\x1b[0m `;
+    for (const stream of [child.stdout, child.stderr]) {
+      createInterface({ input: stream }).on('line', (line) =>
+        process.stdout.write(`${prefix}${line}\n`),
+      );
+    }
+    return { app, child };
+  });
+
+  let running = children.length;
+  let stopping = false;
+  let exitCode = 0;
+  const stop = (code: number) => {
+    exitCode ||= code;
+    if (stopping) return;
+    stopping = true;
+    for (const { child } of children) child.kill('SIGTERM');
+    setTimeout(() => children.forEach(({ child }) => child.kill('SIGKILL')), 5000).unref();
+  };
+
+  for (const { app, child } of children) {
+    child.once('exit', (code, signal) => {
+      if (!stopping) {
+        console.error(`\n✖ ${app.name} exited (${signal ?? code}); stopping the other app.`);
+        stop(1);
+      }
+      if (--running === 0) process.exit(exitCode);
+    });
+  }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => stop(0));
+}
+
 const command = process.argv[2];
 loadEnv();
 
@@ -100,7 +172,7 @@ try {
   switch (command) {
     case 'dev':
       await setup(false);
-      runPnpm(['-r', '--parallel', 'run', 'dev']);
+      await runDev();
       break;
     case 'test':
       await setup(false);
