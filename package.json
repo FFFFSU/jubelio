@@ -1,0 +1,29 @@
+{
+  "name": "jubelio",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=12"
+  },
+  "scripts": {
+    "dev": "tsx scripts/run.ts dev",
+    "test": "tsx scripts/run.ts test",
+    "db:migrate": "tsx scripts/run.ts migrate",
+    "db:reset": "tsx scripts/run.ts reset",
+    "lint": "eslint . && prettier --check . && tsc -p tsconfig.json && pnpm -r --if-present typecheck",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "pg-promise": "^12.9.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
