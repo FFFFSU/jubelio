@@ -105,7 +105,8 @@ function isPortFree(port: number): Promise<boolean> {
     const server = createServer()
       .once('error', () => resolve(false))
       .once('listening', () => server.close(() => resolve(true)));
-    server.listen(port);
+    // IPv4 wildcard: on macOS an IPv6 bind succeeds even while the API holds 0.0.0.0:port.
+    server.listen(port, '0.0.0.0');
   });
 }
 
