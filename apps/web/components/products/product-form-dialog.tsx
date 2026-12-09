@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, errorMessage } from '@/lib/api';
+import { parseNumberInput } from '@/lib/format';
 import { useCreateProduct, useProduct, useUpdateProduct } from '@/lib/queries';
 import type { Product } from '@/lib/types';
 import { useUiStore } from '@/lib/ui-store';
@@ -71,13 +72,11 @@ function ProductForm({ product, onDone }: { product?: Product; onDone: () => voi
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const price = values.price.trim();
     const input = {
       sku: product?.sku ?? values.sku.trim(),
       title: values.title.trim(),
       image: values.image.trim(),
-      // Left for the API to validate: empty → "is required", garbage → "must be number".
-      price: price === '' ? undefined : Number(price),
+      price: parseNumberInput(values.price),
       description: values.description.trim() || null,
     };
     mutation.mutate(input, {

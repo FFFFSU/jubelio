@@ -35,3 +35,15 @@ export interface ImportResult {
   inserted: number;
   skipped: number;
 }
+
+export interface AdjustmentListItem {
+  id: number;
+  sku: string;
+  qty: number;
+  amount: number;
+  created_at: string;
+}
+
+export interface Adjustment extends AdjustmentListItem {
+  updated_at: string;
+}
