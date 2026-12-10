@@ -5,6 +5,11 @@ Imports products from [DummyJSON](https://dummyjson.com/docs/products) into Post
 - `apps/api`: Fastify, pg-promise and raw SQL
 - `apps/web`: Next.js App Router, shadcn/ui (preset `bcizlJUO`), Zustand, TanStack Query and TanStack Table
 
+> [!IMPORTANT]
+> **Demo login:** `demo@example.com` / `demo1234`
+>
+> Run `pnpm install && pnpm dev`, open http://localhost:3000 and log in with the account above. Then click **Import** to load the products.
+
 ## Requirements
 
 - Node 24 (see `.nvmrc`)
@@ -29,7 +34,7 @@ pnpm dev
 
 Ctrl-C stops both servers. If a port is already in use, `pnpm dev` says which one and exits.
 
-Log in at http://localhost:3000 with the demo user that migration `003` seeds: **`demo@example.com` / `demo1234`**.
+Log in at http://localhost:3000 with the demo user that migration `003` seeds: **`demo@example.com` / `demo1234`** (also shown at the top of this README).
 
 The products page starts empty. Click **Import** to load the DummyJSON catalogue.
 
