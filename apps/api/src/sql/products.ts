@@ -20,9 +20,10 @@ function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, '\\$&');
 }
 
-export const PRODUCT_SORTS = ['sku', 'title', 'price', 'stock'] as const;
+export const PRODUCT_SORTS = ['created_at', 'sku', 'title', 'price', 'stock'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 const PRODUCT_SORT_SQL: Record<ProductSort, string> = {
+  created_at: 'p.created_at',
   sku: 'p.sku',
   title: 'lower(p.title)',
   price: 'p.price',

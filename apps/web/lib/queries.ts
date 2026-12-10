@@ -24,7 +24,7 @@ export interface Sort<K extends string> {
   order: SortOrder;
 }
 // Server-side sorts (see PRODUCT_SORTS / ADJUSTMENT_SORTS in the API). null = newest first.
-export type ProductSort = Sort<'sku' | 'title' | 'price' | 'stock'> | null;
+export type ProductSort = Sort<'created_at' | 'sku' | 'title' | 'price' | 'stock'> | null;
 export type AdjustmentSort = Sort<'sku' | 'created_at'> | null;
 
 export interface ProductFilter {

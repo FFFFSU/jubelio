@@ -9,7 +9,7 @@ import {
   PlusIcon,
   TableIcon,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/page-header';
@@ -21,6 +21,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -160,25 +161,59 @@ function FilterButton() {
   );
 }
 
-const SORT_OPTIONS: { label: string; sort: ProductSort }[] = [
-  { label: 'Newest first', sort: null },
-  { label: 'Title: A to Z', sort: { key: 'title', order: 'asc' } },
-  { label: 'Title: Z to A', sort: { key: 'title', order: 'desc' } },
-  { label: 'SKU: A to Z', sort: { key: 'sku', order: 'asc' } },
-  { label: 'SKU: Z to A', sort: { key: 'sku', order: 'desc' } },
-  { label: 'Price: low to high', sort: { key: 'price', order: 'asc' } },
-  { label: 'Price: high to low', sort: { key: 'price', order: 'desc' } },
-  { label: 'Stock: low to high', sort: { key: 'stock', order: 'asc' } },
-  { label: 'Stock: high to low', sort: { key: 'stock', order: 'desc' } },
+// Grouped for the menu. `label` is what the trigger shows once that option is picked.
+const SORT_SECTIONS: {
+  title: string;
+  options: { item: string; label: string; sort: ProductSort }[];
+}[] = [
+  {
+    title: 'Date added',
+    options: [
+      { item: 'Newest first', label: 'Newest first', sort: null },
+      { item: 'Oldest first', label: 'Oldest first', sort: { key: 'created_at', order: 'asc' } },
+    ],
+  },
+  {
+    title: 'Title',
+    options: [
+      { item: 'A to Z', label: 'Title: A to Z', sort: { key: 'title', order: 'asc' } },
+      { item: 'Z to A', label: 'Title: Z to A', sort: { key: 'title', order: 'desc' } },
+    ],
+  },
+  {
+    title: 'SKU',
+    options: [
+      { item: 'A to Z', label: 'SKU: A to Z', sort: { key: 'sku', order: 'asc' } },
+      { item: 'Z to A', label: 'SKU: Z to A', sort: { key: 'sku', order: 'desc' } },
+    ],
+  },
+  {
+    title: 'Price',
+    options: [
+      { item: 'Low to high', label: 'Price: low to high', sort: { key: 'price', order: 'asc' } },
+      { item: 'High to low', label: 'Price: high to low', sort: { key: 'price', order: 'desc' } },
+    ],
+  },
+  {
+    title: 'Stock',
+    options: [
+      { item: 'Low to high', label: 'Stock: low to high', sort: { key: 'stock', order: 'asc' } },
+      { item: 'High to low', label: 'Stock: high to low', sort: { key: 'stock', order: 'desc' } },
+    ],
+  },
 ];
+const SORT_OPTIONS = SORT_SECTIONS.flatMap((section) => section.options);
 const sortValue = (sort: ProductSort) => (sort ? `${sort.key}:${sort.order}` : 'newest');
 
 // The same sort as the table's headers (one value in the store), so grid and table agree.
 function SortMenu() {
   const sort = useUiStore((s) => s.productSort);
   const setSort = useUiStore((s) => s.setProductSort);
-  const current =
-    SORT_OPTIONS.find((o) => sortValue(o.sort) === sortValue(sort)) ?? SORT_OPTIONS[0];
+  const value = sortValue(sort);
+  const current = SORT_OPTIONS.find((o) => sortValue(o.sort) === value) ?? SORT_OPTIONS[0];
+  const pick = (next: string) =>
+    setSort(SORT_OPTIONS.find((o) => sortValue(o.sort) === next)?.sort ?? null);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -187,21 +222,22 @@ function SortMenu() {
         <span className="sr-only sm:hidden">Sort: {current.label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={sortValue(sort)}
-            onValueChange={(value) =>
-              setSort(SORT_OPTIONS.find((o) => sortValue(o.sort) === value)?.sort ?? null)
-            }
-          >
-            {SORT_OPTIONS.map((option) => (
-              <DropdownMenuRadioItem key={sortValue(option.sort)} value={sortValue(option.sort)}>
-                {option.label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
+        {/* One radio group per section; each gets the same value, so only the match is checked. */}
+        {SORT_SECTIONS.map((section, i) => (
+          <Fragment key={section.title}>
+            {i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{section.title}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={value} onValueChange={pick}>
+                {section.options.map((option) => (
+                  <DropdownMenuRadioItem key={option.label} value={sortValue(option.sort)}>
+                    {option.item}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+          </Fragment>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

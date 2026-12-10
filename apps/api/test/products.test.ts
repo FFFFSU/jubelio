@@ -204,6 +204,7 @@ describe('GET /api/products', () => {
         .data.map((p: { sku: string }) => p.sku);
 
     expect(await skus('')).toEqual(['C-3', 'A-1', 'B-2']);
+    expect(await skus('sort=created_at')).toEqual(['B-2', 'A-1', 'C-3']);
     expect(await skus('sort=sku')).toEqual(['A-1', 'B-2', 'C-3']);
     expect(await skus('sort=title')).toEqual(['C-3', 'B-2', 'A-1']); // case-insensitive
     expect(await skus('sort=price&order=desc')).toEqual(['B-2', 'C-3', 'A-1']);
