@@ -28,9 +28,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { errorMessage } from '@/lib/api';
-import { FILL_VIEWPORT } from '@/lib/layout';
+import { FILL_VIEWPORT, scrollTablesToTop } from '@/lib/layout';
 import {
   PRODUCT_TABLE_PER_PAGE,
+  useCategories,
   useImportProducts,
   useProductsPage,
   type ProductFilter,
@@ -48,12 +49,23 @@ import { ProductsTable } from './products-table';
 
 export function ProductsPage() {
   const setProductForm = useUiStore((s) => s.setProductForm);
+  const setTablePageIndex = useUiStore((s) => s.setProductsTablePageIndex);
   const view = useUiStore((s) => s.productView);
   const hydrated = useUiStoreHydrated();
 
   return (
     <div className={cn('flex flex-col', view === 'table' && FILL_VIEWPORT)}>
-      <PageHeader title="Products">
+      <PageHeader
+        title="Products"
+        onTitleClick={() => {
+          if (view === 'grid') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            setTablePageIndex(0);
+            scrollTablesToTop();
+          }
+        }}
+      >
         <ImportButton />
         <Button onClick={() => setProductForm({ mode: 'create' })}>
           <PlusIcon />
@@ -80,12 +92,15 @@ function ProductsBody({ view }: { view: ProductView }) {
   const sort = useUiStore((s) => s.productSort);
   const filter: ProductFilter = { q, categories, uncategorized, sort };
   const filtered = q !== '' || categories.length > 0 || uncategorized;
+  // No products at all (the category counts cover every product): nothing to filter by.
+  const catalogueEmpty = useCategories().data?.length === 0;
+  const sidePanel = view === 'grid' && !catalogueEmpty;
 
   return (
     <div className="flex min-h-0 flex-1 gap-6">
       {/* Grid view on wide screens: search and categories in a side panel. Grid view scrolls the
             page, so the panel sticks below the page header (min-h-16 + mb-6). */}
-      {view === 'grid' && (
+      {sidePanel && (
         <aside className="hidden w-64 shrink-0 flex-col gap-4 self-start lg:sticky lg:top-22 lg:flex lg:max-h-[calc(100dvh-7rem)]">
           <SearchInput />
           <CategoryFilter />
@@ -94,9 +109,9 @@ function ProductsBody({ view }: { view: ProductView }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="mb-4 flex items-center gap-2">
           {/* Everywhere else (narrow screens, and the table view): search + a Filters popover. */}
-          <div className={cn('flex flex-1 gap-2', view === 'grid' && 'lg:hidden')}>
+          <div className={cn('flex flex-1 gap-2', sidePanel && 'lg:hidden')}>
             <SearchInput className="flex-1 sm:max-w-sm" />
-            <FilterButton />
+            {!catalogueEmpty && <FilterButton />}
           </div>
           <div className="ml-auto flex gap-2">
             {/* The table sorts from its headers; the grid has no headers, so it gets this menu. */}
