@@ -6,27 +6,31 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
-import { useInfiniteProducts } from '@/lib/queries';
+import { useInfiniteProducts, type ProductFilter } from '@/lib/queries';
 import type { ProductListItem } from '@/lib/types';
 import { useUiStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
+import { ProductImage } from './product-image';
+import { ProductsEmpty } from './products-empty';
 
-export function ProductGrid() {
+export function ProductGrid({ filter, filtered }: { filter: ProductFilter; filtered: boolean }) {
   const {
     data,
     isPending,
+    isPlaceholderData,
     isError,
     error,
     refetch,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useInfiniteProducts();
+  } = useInfiniteProducts(filter);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !hasNextPage || isFetchingNextPage) return;
+    // Not while showing the previous filter's results: their pages belong to another query.
+    if (!sentinel || !hasNextPage || isFetchingNextPage || isPlaceholderData) return;
     // Re-created after each page loads, so it fires again if the sentinel is still in view.
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -36,7 +40,7 @@ export function ProductGrid() {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage]);
 
   if (isPending) return <Grid>{skeletons(8)}</Grid>;
 
@@ -53,15 +57,12 @@ export function ProductGrid() {
 
   const products = data.pages.flatMap((page) => page.data);
   if (products.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed py-16 text-center text-muted-foreground">
-        No products yet. Import them from DummyJSON or add one.
-      </div>
-    );
+    return <ProductsEmpty filtered={filtered} className="border py-16" />;
   }
 
   return (
-    <>
+    // While a new search or filter loads, the previous results stay visible, dimmed.
+    <div className={cn('transition-opacity', isPlaceholderData && 'opacity-60')}>
       <Grid>
         {products.map((product) => (
           <ProductCard key={product.sku} product={product} />
@@ -74,12 +75,18 @@ export function ProductGrid() {
           You&apos;ve reached the end · {data.pages[0].meta.total} products
         </p>
       )}
-    </>
+    </div>
   );
 }
 
 function Grid({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>;
+  // 1 / 2 / 4 columns by the grid's own width (container queries), since the sidebar and the
+  // filter column take a varying share of the viewport.
+  return (
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @3xl:grid-cols-4">{children}</div>
+    </div>
+  );
 }
 
 function skeletons(count: number) {
@@ -101,16 +108,10 @@ function ProductCard({ product }: { product: ProductListItem }) {
     <button
       type="button"
       onClick={() => setSelectedSku(product.sku)}
-      className="group rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group cursor-pointer rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <Card className="h-full transition-shadow group-hover:shadow-md">
-        {/* eslint-disable-next-line @next/next/no-img-element -- user-entered URLs can be on any host */}
-        <img
-          src={product.image}
-          alt={product.title}
-          loading="lazy"
-          className="aspect-square w-full bg-muted object-cover"
-        />
+      <Card className="h-full pt-0 transition-shadow group-hover:shadow-md">
+        <ProductImage key={product.image} src={product.image} alt={product.title} />
         <CardHeader>
           <CardTitle className="line-clamp-2">{product.title}</CardTitle>
         </CardHeader>

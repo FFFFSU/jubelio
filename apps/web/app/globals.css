@@ -119,11 +119,17 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    /* Thin scrollbars with no track everywhere (page, tables, dialogs, category list). */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--color-muted-foreground) 40%, transparent) transparent;
   }
   body {
     @apply bg-background text-foreground;
   }
   html {
     @apply font-sans;
+    /* Reserve the scrollbar's width on every page, so scrolling pages (products) and
+       fixed-height ones (adjustments) center their content identically. */
+    scrollbar-gutter: stable;
   }
 }

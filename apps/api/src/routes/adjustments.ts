@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db';
 import { calculateAmount } from '../domain/amount';
 import { pageMeta, pageOffset, pageQuerySchema, type PageQuery } from '../domain/pagination';
+import { sortQuerySchema, type SortQuery } from '../domain/sorting';
 import { AppError, notFound, validationError } from '../errors';
 import * as sql from '../sql/adjustments';
 
@@ -20,7 +21,8 @@ interface IdParams {
 }
 
 function checkQty(qty: number): void {
-  if (qty === 0) throw validationError('qty', 'must not be 0');
+  if (qty === 0)
+    throw validationError('qty', { code: 'MUST_NOT_BE_ZERO', message: 'must not be 0' });
 }
 
 function adjustmentNotFound(id: number): AppError {
@@ -45,21 +47,23 @@ function amountFor(price: number, qty: number): number {
       400,
       'AMOUNT_OUT_OF_RANGE',
       'price × qty is too large to store. Use a smaller quantity.',
-      { fields: { qty: 'makes the amount too large' } },
+      { fields: { qty: { code: 'AMOUNT_TOO_LARGE', message: 'makes the amount too large' } } },
     );
   }
   return amount;
 }
 
 export function adjustmentRoutes(app: FastifyInstance, db: Db) {
-  app.get<{ Querystring: PageQuery }>(
+  app.get<{ Querystring: PageQuery & SortQuery<sql.AdjustmentSort> }>(
     '/adjustments',
-    { schema: { querystring: pageQuerySchema(10) } },
+    { schema: { querystring: pageQuerySchema(10, sortQuerySchema(sql.ADJUSTMENT_SORTS)) } },
     async (req) => {
-      const { page, limit } = req.query;
+      const { page, limit, sort, order } = req.query;
       const { rows, total } = await sql.listAdjustments(db, {
         limit,
         offset: pageOffset(req.query),
+        sort,
+        order,
       });
       return { data: rows, meta: pageMeta(page, limit, total) };
     },

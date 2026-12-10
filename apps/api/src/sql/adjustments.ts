@@ -1,15 +1,27 @@
 import type { Db } from '../db';
+import { orderBy, type SortQuery } from '../domain/sorting';
 
 type Conn = Pick<Db, 'one' | 'oneOrNone' | 'any' | 'none'>;
 
 const LIST_COLUMNS = 'id, sku, qty, amount, created_at';
 const DETAIL_COLUMNS = `${LIST_COLUMNS}, updated_at`;
 
-export async function listAdjustments(db: Db, opts: { limit: number; offset: number }) {
+export const ADJUSTMENT_SORTS = ['sku', 'created_at'] as const;
+export type AdjustmentSort = (typeof ADJUSTMENT_SORTS)[number];
+const ADJUSTMENT_SORT_SQL: Record<AdjustmentSort, string> = {
+  sku: 'sku',
+  created_at: 'created_at',
+};
+
+export async function listAdjustments(
+  db: Db,
+  opts: SortQuery<AdjustmentSort> & { limit: number; offset: number },
+) {
   return db.task(async (t) => {
     const rows = await t.any(
       `SELECT ${LIST_COLUMNS} FROM adjustment_transactions
-       ORDER BY id DESC LIMIT $<limit> OFFSET $<offset>`,
+       ${orderBy(ADJUSTMENT_SORT_SQL, opts, 'id DESC', 'id DESC')}
+       LIMIT $<limit> OFFSET $<offset>`,
       opts,
     );
     const { total } = await t.one<{ total: number }>(

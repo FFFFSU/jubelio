@@ -1,6 +1,6 @@
 'use client';
 
-import { PencilIcon, Trash2Icon } from 'lucide-react';
+import { Loader2Icon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,11 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/lib/api';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatCategory, formatDateTime, formatMoney } from '@/lib/format';
 import { useProduct } from '@/lib/queries';
 import { useUiStore } from '@/lib/ui-store';
+import { ProductImage } from './product-image';
 
 export function ProductDetailDialog() {
   const { selectedSku, setSelectedSku, setProductForm, setDeletingSku } = useUiStore();
@@ -27,24 +27,33 @@ export function ProductDetailDialog() {
 
   return (
     <Dialog open={selectedSku !== null} onOpenChange={(open) => !open && setSelectedSku(null)}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-3xl">
         {product ? (
           <>
             <DialogHeader>
               <DialogTitle>{product.title}</DialogTitle>
               <DialogDescription>SKU {product.sku}</DialogDescription>
             </DialogHeader>
-            <div className="grid gap-6 sm:grid-cols-2">
-              {/* eslint-disable-next-line @next/next/no-img-element -- user-entered URLs can be on any host */}
-              <img
+            {/* Header and footer stay put; a long description scrolls in here. */}
+            <div className="-mx-4 grid min-h-0 gap-6 overflow-y-auto px-4 sm:grid-cols-2">
+              <ProductImage
+                key={product.image}
                 src={product.image}
                 alt={product.title}
-                className="aspect-square w-full rounded-lg bg-muted object-cover"
+                className="rounded-lg"
               />
               <div className="space-y-4">
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                   <dt className="text-muted-foreground">Price</dt>
                   <dd className="font-semibold">{formatMoney(product.price)}</dd>
+                  <dt className="text-muted-foreground">Category</dt>
+                  <dd>
+                    {product.category ? (
+                      formatCategory(product.category)
+                    ) : (
+                      <span className="text-muted-foreground">Uncategorized</span>
+                    )}
+                  </dd>
                   <dt className="text-muted-foreground">Stock</dt>
                   <dd className="font-semibold">{product.stock}</dd>
                   <dt className="text-muted-foreground">Created</dt>
@@ -61,7 +70,6 @@ export function ProductDetailDialog() {
             </div>
             <DialogFooter>
               <Button
-                variant="outline"
                 onClick={() => switchTo(() => setProductForm({ mode: 'edit', sku: product.sku }))}
               >
                 <PencilIcon />
@@ -86,7 +94,13 @@ export function ProductDetailDialog() {
             <DialogHeader>
               <DialogTitle>Loading…</DialogTitle>
             </DialogHeader>
-            <Skeleton className="h-64 w-full" />
+            <div
+              role="status"
+              aria-label="Loading product"
+              className="flex h-64 items-center justify-center"
+            >
+              <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+            </div>
           </>
         )}
       </DialogContent>

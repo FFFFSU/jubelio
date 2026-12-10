@@ -14,3 +14,9 @@ export function parseNumberInput(text: string): number | undefined {
   const trimmed = text.trim();
   return trimmed === '' ? undefined : Number(trimmed);
 }
+
+// 'kitchen-accessories' → 'Kitchen accessories'
+export function formatCategory(category: string): string {
+  const words = category.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

@@ -2,19 +2,23 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db';
 import { hasAtMostTwoDecimals } from '../domain/amount';
 import { pageMeta, pageOffset, pageQuerySchema, type PageQuery } from '../domain/pagination';
+import { sortQuerySchema, type SortQuery } from '../domain/sorting';
 import { AppError, notFound, validationError } from '../errors';
 import * as sql from '../sql/products';
 
 const DUMMYJSON_URL =
-  'https://dummyjson.com/products?limit=0&select=sku,title,description,price,thumbnail';
+  'https://dummyjson.com/products?limit=0&select=sku,title,description,price,thumbnail,category';
 
 const TRIMMED = '^\\S(.*\\S)?$';
 const skuSchema = { type: 'string', minLength: 1, maxLength: 64, pattern: TRIMMED };
+const CATEGORY_MAX = 64;
+const categorySchema = { type: 'string', minLength: 1, maxLength: CATEGORY_MAX, pattern: TRIMMED };
 const fieldSchemas = {
   title: { type: 'string', minLength: 1, pattern: TRIMMED },
   image: { type: 'string', format: 'uri' },
   price: { type: 'number', minimum: 0, maximum: 9999999999.99 },
   description: { type: ['string', 'null'] },
+  category: { ...categorySchema, type: ['string', 'null'] },
 };
 const skuParams = { type: 'object', required: ['sku'], properties: { sku: { type: 'string' } } };
 
@@ -23,6 +27,12 @@ interface ProductBody {
   image: string;
   price: number;
   description?: string | null;
+  category?: string | null;
+}
+interface ListQuery extends PageQuery, SortQuery<sql.ProductSort> {
+  q?: string;
+  category?: string[];
+  uncategorized?: boolean;
 }
 interface SkuParams {
   sku: string;
@@ -30,9 +40,13 @@ interface SkuParams {
 
 function toFields(body: ProductBody): sql.ProductFields {
   if (!hasAtMostTwoDecimals(body.price)) {
-    throw validationError('price', 'must have at most 2 decimal places');
+    throw validationError('price', {
+      code: 'TOO_MANY_DECIMALS',
+      message: 'must have at most 2 decimal places',
+      params: { max: 2 },
+    });
   }
-  return { ...body, description: body.description ?? null };
+  return { ...body, description: body.description ?? null, category: body.category ?? null };
 }
 
 function productNotFound(sku: string): AppError {
@@ -40,20 +54,37 @@ function productNotFound(sku: string): AppError {
 }
 
 export function productRoutes(app: FastifyInstance, db: Db) {
-  app.get<{ Querystring: PageQuery & { q?: string } }>(
+  app.get<{ Querystring: ListQuery }>(
     '/products',
-    { schema: { querystring: pageQuerySchema(8, { q: { type: 'string', maxLength: 100 } }) } },
+    {
+      schema: {
+        querystring: pageQuerySchema(8, {
+          q: { type: 'string', maxLength: 100 },
+          // Repeat to select several: ?category=a&category=b. A single value is coerced to an array.
+          category: { type: 'array', maxItems: 50, items: categorySchema },
+          uncategorized: { type: 'boolean' },
+          ...sortQuerySchema(sql.PRODUCT_SORTS),
+        }),
+      },
+    },
     async (req) => {
-      const { page, limit } = req.query;
+      const { page, limit, category, uncategorized, sort, order } = req.query;
       const q = req.query.q?.trim() || undefined;
       const { rows, total } = await sql.listProducts(db, {
         limit,
         offset: pageOffset(req.query),
         q,
+        categories: category,
+        uncategorized,
+        sort,
+        order,
       });
       return { data: rows, meta: pageMeta(page, limit, total) };
     },
   );
+
+  // Not under /products: a static /products/categories would shadow a product with that SKU.
+  app.get('/categories', async () => ({ data: await sql.listCategories(db) }));
 
   app.get<{ Params: SkuParams }>(
     '/products/:sku',
@@ -130,6 +161,7 @@ export function productRoutes(app: FastifyInstance, db: Db) {
       image: p.thumbnail,
       price: p.price,
       description: p.description ?? null,
+      category: importableCategory(p.category),
     }));
     const inserted = await sql.insertProductsSkippingExisting(db, valid);
     // Skipped = already existed, or malformed upstream rows we refused to insert.
@@ -143,6 +175,7 @@ interface DummyJsonProduct {
   description?: string | null;
   price: number;
   thumbnail: string;
+  category?: unknown;
 }
 
 async function fetchDummyJsonProducts(log: FastifyInstance['log']): Promise<unknown[]> {
@@ -183,4 +216,14 @@ function isImportable(p: unknown): p is DummyJsonProduct {
     typeof r.thumbnail === 'string' &&
     (r.description == null || typeof r.description === 'string')
   );
+}
+
+// A bad upstream category shouldn't drop the product: store it as uncategorized instead.
+function importableCategory(category: unknown): string | null {
+  return typeof category === 'string' &&
+    category.length > 0 &&
+    category.length <= CATEGORY_MAX &&
+    category.trim() === category
+    ? category
+    : null;
 }

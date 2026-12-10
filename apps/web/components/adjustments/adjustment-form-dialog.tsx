@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { FieldError, RequiredMark } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError, errorMessage } from '@/lib/api';
+import { fieldMessage, requiredMessage } from '@/lib/form-errors';
 import { parseNumberInput } from '@/lib/format';
 import { useCreateAdjustment } from '@/lib/queries';
 import type { ProductListItem } from '@/lib/types';
@@ -43,19 +45,28 @@ export function AdjustmentFormDialog() {
 function AdjustmentForm({ onDone }: { onDone: () => void }) {
   const [product, setProduct] = useState<Pick<ProductListItem, 'sku' | 'title'> | null>(null);
   const [qty, setQty] = useState('');
+  // Empty required fields are caught here first; format errors come from the API after that.
   const [missingProduct, setMissingProduct] = useState(false);
+  const [missingQty, setMissingQty] = useState(false);
   const setProductPickerOpen = useUiStore((s) => s.setProductPickerOpen);
   const create = useCreateAdjustment();
 
   const fields = create.error instanceof ApiError ? create.error.fields : {};
-  const skuError = missingProduct ? 'Choose a product' : fields.sku && `sku ${fields.sku}`;
-  const qtyError = fields.qty && `qty ${fields.qty}`;
+  const skuError = missingProduct
+    ? requiredMessage('Product')
+    : fields.sku && fieldMessage('Product', fields.sku);
+  const qtyError = missingQty
+    ? requiredMessage('Quantity')
+    : fields.qty && fieldMessage('Quantity', fields.qty);
   const formError = create.error && !fields.sku && !fields.qty ? errorMessage(create.error) : null;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!product) {
-      setMissingProduct(true);
+    const noQty = qty.trim() === '';
+    setMissingProduct(!product);
+    setMissingQty(noQty);
+    if (!product || noQty) {
+      create.reset();
       return;
     }
     create.mutate(
@@ -73,10 +84,14 @@ function AdjustmentForm({ onDone }: { onDone: () => void }) {
     <>
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-2">
-          <Label id="adjustment-product-label">Product</Label>
+          <Label id="adjustment-product-label">
+            Product
+            <RequiredMark />
+          </Label>
           <div className="flex items-center gap-2">
             <div
               aria-labelledby="adjustment-product-label"
+              aria-describedby={skuError ? 'adjustment-product-error' : undefined}
               className="min-w-0 flex-1 truncate rounded-lg border px-3 py-1.5 text-sm"
             >
               {product ? (
@@ -92,10 +107,13 @@ function AdjustmentForm({ onDone }: { onDone: () => void }) {
               {product ? 'Change' : 'Choose'}
             </Button>
           </div>
-          {skuError && <p className="text-sm text-destructive">{skuError}</p>}
+          <FieldError id="adjustment-product-error" message={skuError} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="adjustment-qty">Quantity</Label>
+          <Label htmlFor="adjustment-qty">
+            Quantity
+            <RequiredMark />
+          </Label>
           <Input
             id="adjustment-qty"
             type="number"
@@ -103,15 +121,15 @@ function AdjustmentForm({ onDone }: { onDone: () => void }) {
             inputMode="numeric"
             placeholder="e.g. 10 or -3"
             value={qty}
-            onChange={(e) => setQty(e.target.value)}
+            onChange={(e) => {
+              setQty(e.target.value);
+              setMissingQty(false);
+            }}
+            aria-required
             aria-invalid={qtyError ? true : undefined}
             aria-describedby={qtyError ? 'adjustment-qty-error' : undefined}
           />
-          {qtyError && (
-            <p id="adjustment-qty-error" className="text-sm text-destructive">
-              {qtyError}
-            </p>
-          )}
+          <FieldError id="adjustment-qty-error" message={qtyError} />
         </div>
         {formError && (
           <p role="alert" className="text-sm text-destructive">
@@ -125,6 +143,7 @@ function AdjustmentForm({ onDone }: { onDone: () => void }) {
         </DialogFooter>
       </form>
       <ProductPickerDialog
+        selected={product}
         onSelect={(picked) => {
           setProduct({ sku: picked.sku, title: picked.title });
           setMissingProduct(false);

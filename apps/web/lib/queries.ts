@@ -9,35 +9,97 @@ import { api } from './api';
 import type {
   Adjustment,
   AdjustmentListItem,
+  CategoryCount,
   ImportResult,
   Page,
   Product,
   ProductInput,
   ProductListItem,
+  User,
 } from './types';
 
+export type SortOrder = 'asc' | 'desc';
+export interface Sort<K extends string> {
+  key: K;
+  order: SortOrder;
+}
+// Server-side sorts (see PRODUCT_SORTS / ADJUSTMENT_SORTS in the API). null = newest first.
+export type ProductSort = Sort<'sku' | 'title' | 'price' | 'stock'> | null;
+export type AdjustmentSort = Sort<'sku' | 'created_at'> | null;
+
+export interface ProductFilter {
+  q: string;
+  categories: string[];
+  uncategorized: boolean;
+  sort?: ProductSort; // part of the filter so it lands in the query keys
+}
+
+export const NO_FILTER: ProductFilter = { q: '', categories: [], uncategorized: false };
+
+// Everything lives under 'products', so any product or adjustment change refreshes it all.
 export const queryKeys = {
   products: ['products'] as const,
-  productList: ['products', 'list'] as const,
+  productList: (filter: ProductFilter) => ['products', 'list', filter] as const,
+  productPage: (filter: ProductFilter, pageIndex: number) =>
+    ['products', 'page', filter, pageIndex] as const,
+  categories: ['products', 'categories'] as const,
   product: (sku: string) => ['products', 'detail', sku] as const,
-  productPicker: (q: string, pageIndex: number) => ['products', 'picker', q, pageIndex] as const,
   adjustments: ['adjustments'] as const,
-  adjustmentList: (pageIndex: number) => ['adjustments', 'list', pageIndex] as const,
+  adjustmentList: (pageIndex: number, sort: AdjustmentSort) =>
+    ['adjustments', 'list', pageIndex, sort] as const,
   adjustment: (id: number) => ['adjustments', 'detail', id] as const,
+  me: ['me'] as const,
 };
 
 export const ADJUSTMENTS_PER_PAGE = 10;
-export const PICKER_PER_PAGE = 40;
+export const PRODUCT_TABLE_PER_PAGE = 40;
 
 const PRODUCTS_PER_PAGE = 8;
 
-export function useInfiniteProducts() {
+function sortParams(params: URLSearchParams, sort: Sort<string> | null | undefined) {
+  if (!sort) return;
+  params.set('sort', sort.key);
+  params.set('order', sort.order);
+}
+
+function productsUrl(
+  { q, categories, uncategorized, sort }: ProductFilter,
+  page: number,
+  limit: number,
+) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  sortParams(params, sort);
+  if (q) params.set('q', q);
+  for (const category of categories) params.append('category', category);
+  if (uncategorized) params.set('uncategorized', 'true');
+  return `/products?${params}`;
+}
+
+export function useInfiniteProducts(filter: ProductFilter) {
   return useInfiniteQuery({
-    queryKey: queryKeys.productList,
+    queryKey: queryKeys.productList(filter),
     queryFn: ({ pageParam }) =>
-      api<Page<ProductListItem>>(`/products?page=${pageParam}&limit=${PRODUCTS_PER_PAGE}`),
+      api<Page<ProductListItem>>(productsUrl(filter, pageParam, PRODUCTS_PER_PAGE)),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.meta.hasMore ? last.meta.page + 1 : undefined),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useProductsPage(filter: ProductFilter, pageIndex: number) {
+  return useQuery({
+    queryKey: queryKeys.productPage(filter, pageIndex),
+    queryFn: () =>
+      api<Page<ProductListItem>>(productsUrl(filter, pageIndex + 1, PRODUCT_TABLE_PER_PAGE)),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCategories() {
+  return useQuery({
+    queryKey: queryKeys.categories,
+    queryFn: () => api<{ data: CategoryCount[] }>('/categories'),
+    select: (res) => res.data,
   });
 }
 
@@ -100,24 +162,15 @@ export function useImportProducts() {
   });
 }
 
-export function useProductPicker(q: string, pageIndex: number) {
-  return useQuery({
-    queryKey: queryKeys.productPicker(q, pageIndex),
-    queryFn: () =>
-      api<Page<ProductListItem>>(
-        `/products?q=${encodeURIComponent(q)}&page=${pageIndex + 1}&limit=${PICKER_PER_PAGE}`,
-      ),
-    placeholderData: keepPreviousData,
+export function useAdjustments(pageIndex: number, sort: AdjustmentSort) {
+  const params = new URLSearchParams({
+    page: String(pageIndex + 1),
+    limit: String(ADJUSTMENTS_PER_PAGE),
   });
-}
-
-export function useAdjustments(pageIndex: number) {
+  sortParams(params, sort);
   return useQuery({
-    queryKey: queryKeys.adjustmentList(pageIndex),
-    queryFn: () =>
-      api<Page<AdjustmentListItem>>(
-        `/adjustments?page=${pageIndex + 1}&limit=${ADJUSTMENTS_PER_PAGE}`,
-      ),
+    queryKey: queryKeys.adjustmentList(pageIndex, sort),
+    queryFn: () => api<Page<AdjustmentListItem>>(`/adjustments?${params}`),
     placeholderData: keepPreviousData,
   });
 }
@@ -168,5 +221,32 @@ export function useDeleteAdjustment() {
       queryClient.removeQueries({ queryKey: queryKeys.adjustment(id) });
       return invalidate();
     },
+  });
+}
+
+export function useMe() {
+  return useQuery({
+    queryKey: queryKeys.me,
+    queryFn: () => api<{ data: User }>('/auth/me'),
+    select: (res) => res.data,
+    staleTime: Infinity,
+  });
+}
+
+export function useLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { email: string; password: string }) =>
+      api<{ data: User }>('/auth/login', { method: 'POST', body: input }),
+    onSuccess: (res) => queryClient.setQueryData(queryKeys.me, res),
+  });
+}
+
+export function useLogout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>('/auth/logout', { method: 'POST' }),
+    // Drop every cached query so the next user starts clean.
+    onSuccess: () => queryClient.clear(),
   });
 }

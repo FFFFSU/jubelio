@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { Geist_Mono, Inter } from 'next/font/google';
 
 import './globals.css';
-import { Nav } from '@/components/nav';
 import { cn } from '@/lib/utils';
 import { Providers } from './providers';
 
@@ -13,12 +12,14 @@ export const metadata: Metadata = { title: 'Inventory' };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={cn('antialiased', fontMono.variable, 'font-sans', inter.variable)}>
+    // suppressHydrationWarning: next-themes sets the theme class on <html> before React hydrates.
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={cn('antialiased', fontMono.variable, 'font-sans', inter.variable)}
+    >
       <body>
-        <Providers>
-          <Nav />
-          <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

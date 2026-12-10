@@ -7,10 +7,18 @@ import {
   useTable,
   type PaginationState,
 } from '@tanstack/react-table';
-import { PencilIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftRightIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+import { ariaSort, SortButton } from '@/components/sort-button';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -22,7 +30,7 @@ import {
 } from '@/components/ui/table';
 import { errorMessage } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
-import { ADJUSTMENTS_PER_PAGE, useAdjustments } from '@/lib/queries';
+import { ADJUSTMENTS_PER_PAGE, useAdjustments, type AdjustmentSort } from '@/lib/queries';
 import type { AdjustmentListItem } from '@/lib/types';
 import { useUiStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
@@ -38,19 +46,21 @@ const columns = helper.columns([
     header: 'Created at',
     cell: (info) => formatDateTime(info.getValue()),
   }),
-  helper.display({
-    id: 'actions',
-    header: () => <span className="sr-only">Actions</span>,
-    cell: (info) => <RowActions id={info.row.original.id} />,
-  }),
 ]);
-const RIGHT_ALIGNED = new Set(['qty', 'amount', 'actions']);
+const RIGHT_ALIGNED = new Set(['qty', 'amount']);
+const SORTABLE = new Set<string>([
+  'sku',
+  'created_at',
+] satisfies NonNullable<AdjustmentSort>['key'][]);
 const emptyRows: AdjustmentListItem[] = [];
 
 export function AdjustmentsTable() {
   const pageIndex = useUiStore((s) => s.adjustmentsPageIndex);
   const setPageIndex = useUiStore((s) => s.setAdjustmentsPageIndex);
-  const query = useAdjustments(pageIndex);
+  const setSelectedAdjustmentId = useUiStore((s) => s.setSelectedAdjustmentId);
+  const sort = useUiStore((s) => s.adjustmentsSort);
+  const setSort = useUiStore((s) => s.setAdjustmentsSort);
+  const query = useAdjustments(pageIndex, sort);
   const total = query.data?.meta.total;
 
   const pagination = useMemo<PaginationState>(
@@ -95,9 +105,19 @@ export function AdjustmentsTable() {
                 {group.headers.map((header) => (
                   <TableHead
                     key={header.id}
+                    aria-sort={ariaSort(sort, header.column.id)}
                     className={cn(RIGHT_ALIGNED.has(header.column.id) && 'text-right')}
                   >
-                    {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                    {SORTABLE.has(header.column.id) ? (
+                      <SortButton
+                        label={header.column.columnDef.header as string}
+                        columnKey={header.column.id as NonNullable<AdjustmentSort>['key']}
+                        sort={sort}
+                        onSortChange={setSort}
+                      />
+                    ) : header.isPlaceholder ? null : (
+                      <table.FlexRender header={header} />
+                    )}
                   </TableHead>
                 ))}
               </TableRow>
@@ -122,21 +142,45 @@ export function AdjustmentsTable() {
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={columns.length}
-                  className="py-10 text-center text-muted-foreground"
-                >
-                  No adjustments yet.
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={columns.length} className="whitespace-normal">
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <ArrowLeftRightIcon />
+                      </EmptyMedia>
+                      <EmptyTitle>No adjustments yet</EmptyTitle>
+                      <EmptyDescription>
+                        Add an adjustment to increase or decrease a product&apos;s stock.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
                 </TableCell>
               </TableRow>
             ) : (
               rows.map((row) => (
-                <TableRow key={row.id}>
+                // Same as the products table: the whole row opens the detail dialog.
+                <TableRow
+                  key={row.id}
+                  tabIndex={0}
+                  aria-label={`Open adjustment ${row.original.id}`}
+                  className="group cursor-pointer focus-visible:bg-muted focus-visible:outline-none"
+                  onClick={() => setSelectedAdjustmentId(row.original.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedAdjustmentId(row.original.id);
+                    }
+                  }}
+                >
                   {row.getAllCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      className={cn(RIGHT_ALIGNED.has(cell.column.id) && 'text-right tabular-nums')}
+                      className={cn(
+                        RIGHT_ALIGNED.has(cell.column.id) && 'text-right tabular-nums',
+                        cell.column.id === 'sku' &&
+                          'font-medium underline-offset-4 group-hover:underline',
+                      )}
                     >
                       <table.FlexRender cell={cell} />
                     </TableCell>
@@ -161,7 +205,7 @@ export function AdjustmentsTable() {
   );
 }
 
-function QtyCell({ qty }: { qty: number }) {
+export function QtyCell({ qty }: { qty: number }) {
   const stockIn = qty > 0;
   return (
     <span
@@ -170,30 +214,5 @@ function QtyCell({ qty }: { qty: number }) {
     >
       {stockIn ? `+${qty}` : qty}
     </span>
-  );
-}
-
-function RowActions({ id }: { id: number }) {
-  const setEditingAdjustmentId = useUiStore((s) => s.setEditingAdjustmentId);
-  const setDeletingAdjustmentId = useUiStore((s) => s.setDeletingAdjustmentId);
-  return (
-    <div className="flex justify-end gap-1">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Edit adjustment ${id}`}
-        onClick={() => setEditingAdjustmentId(id)}
-      >
-        <PencilIcon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Delete adjustment ${id}`}
-        onClick={() => setDeletingAdjustmentId(id)}
-      >
-        <Trash2Icon />
-      </Button>
-    </div>
   );
 }

@@ -1,7 +1,9 @@
 'use client';
 
+import { Loader2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { FieldError, RequiredMark } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,8 +15,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError, errorMessage } from '@/lib/api';
+import { fieldMessage, requiredMessage } from '@/lib/form-errors';
 import { parseNumberInput } from '@/lib/format';
 import { useAdjustment, useUpdateAdjustment } from '@/lib/queries';
 import type { Adjustment } from '@/lib/types';
@@ -42,7 +44,13 @@ export function EditAdjustmentDialog() {
         ) : adjustment.isError ? (
           <p className="text-sm text-destructive">{errorMessage(adjustment.error)}</p>
         ) : (
-          <Skeleton className="h-24 w-full" />
+          <div
+            role="status"
+            aria-label="Loading adjustment"
+            className="flex h-24 items-center justify-center"
+          >
+            <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+          </div>
         )}
       </DialogContent>
     </Dialog>
@@ -51,13 +59,21 @@ export function EditAdjustmentDialog() {
 
 function EditForm({ adjustment, onDone }: { adjustment: Adjustment; onDone: () => void }) {
   const [qty, setQty] = useState(String(adjustment.qty));
+  const [missingQty, setMissingQty] = useState(false);
   const update = useUpdateAdjustment();
   const fields = update.error instanceof ApiError ? update.error.fields : {};
-  const qtyError = fields.qty && `qty ${fields.qty}`;
+  const qtyError = missingQty
+    ? requiredMessage('Quantity')
+    : fields.qty && fieldMessage('Quantity', fields.qty);
   const formError = update.error && !fields.qty ? errorMessage(update.error) : null;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (qty.trim() === '') {
+      setMissingQty(true);
+      update.reset();
+      return;
+    }
     update.mutate(
       { id: adjustment.id, qty: parseNumberInput(qty) },
       {
@@ -72,22 +88,25 @@ function EditForm({ adjustment, onDone }: { adjustment: Adjustment; onDone: () =
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="edit-adjustment-qty">Quantity</Label>
+        <Label htmlFor="edit-adjustment-qty">
+          Quantity
+          <RequiredMark />
+        </Label>
         <Input
           id="edit-adjustment-qty"
           type="number"
           step="1"
           inputMode="numeric"
           value={qty}
-          onChange={(e) => setQty(e.target.value)}
+          onChange={(e) => {
+            setQty(e.target.value);
+            setMissingQty(false);
+          }}
+          aria-required
           aria-invalid={qtyError ? true : undefined}
           aria-describedby={qtyError ? 'edit-adjustment-qty-error' : undefined}
         />
-        {qtyError && (
-          <p id="edit-adjustment-qty-error" className="text-sm text-destructive">
-            {qtyError}
-          </p>
-        )}
+        <FieldError id="edit-adjustment-qty-error" message={qtyError} />
       </div>
       {formError && (
         <p role="alert" className="text-sm text-destructive">

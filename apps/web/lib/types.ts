@@ -15,6 +15,7 @@ export interface ProductListItem {
   title: string;
   image: string;
   price: number;
+  category: string | null;
   stock: number;
 }
 
@@ -28,7 +29,13 @@ export interface ProductInput {
   title: string;
   image: string;
   price: number | undefined;
+  category: string | null;
   description: string | null;
+}
+
+export interface CategoryCount {
+  category: string | null;
+  count: number;
 }
 
 export interface ImportResult {
@@ -46,4 +53,10 @@ export interface AdjustmentListItem {
 
 export interface Adjustment extends AdjustmentListItem {
   updated_at: string;
+}
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
 }
